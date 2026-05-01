@@ -3,7 +3,9 @@ import 'package:osc/models/data_point.dart';
 import 'package:osc/services/oscilloscope_service.dart';
 import 'package:osc/widgets/connection_controls.dart';
 import 'package:osc/widgets/realtime_chart.dart';
+import 'package:osc/widgets/realtime_chart_fixed.dart';
 import 'package:osc/widgets/data_list.dart';
+import 'package:osc/widgets/spectrum_chart.dart';
 import 'package:osc/services/settings_service.dart';
 import 'package:osc/screens/settings_screen.dart';
 
@@ -17,6 +19,7 @@ class HomeView extends StatefulWidget {
 class _HomeViewState extends State<HomeView> {
   late Future<SettingsService> _settingsFuture;
   late OscilloscopeService _service;
+  String _currentViewMode = 'chart_list';
 
   @override
   void initState() {
@@ -25,7 +28,8 @@ class _HomeViewState extends State<HomeView> {
     _settingsFuture = SettingsService.create();
     _settingsFuture.then((settings) async {
       await _service.init(settings);
-      // Если нужно автоматически подключиться к последнему хосту/порту, можно сохранить их отдельно
+      _currentViewMode = settings.viewMode;
+      setState(() {});
     });
   }
 
@@ -35,12 +39,43 @@ class _HomeViewState extends State<HomeView> {
     super.dispose();
   }
 
+  Future<void> _changeViewMode(String newMode, SettingsService settings) async {
+    await settings.setViewMode(newMode);
+    setState(() {
+      _currentViewMode = newMode;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Mock Осциллограф'),
+        title: const Text('Осциллограф'),
         actions: [
+          // Переключатель режимов (4 кнопки)
+          FutureBuilder<SettingsService>(
+            future: _settingsFuture,
+            builder: (context, snapshot) {
+              if (!snapshot.hasData) return const SizedBox.shrink();
+              final settings = snapshot.data!;
+              return Padding(
+                padding: const EdgeInsets.only(right: 8.0),
+                child: SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'chart_list', label: Text('Осц+спис'), icon: Icon(Icons.show_chart)),
+                    ButtonSegment(value: 'chart_only', label: Text('Осц (бeг)'), icon: Icon(Icons.bar_chart)),
+                    ButtonSegment(value: 'chart_fixed', label: Text('Осц (фикс)'), icon: Icon(Icons.timeline)),
+                    ButtonSegment(value: 'spectrum', label: Text('Спектр'), icon: Icon(Icons.equalizer)),
+                  ],
+                  selected: {_currentViewMode},
+                  onSelectionChanged: (Set<String> selection) {
+                    final newMode = selection.first;
+                    _changeViewMode(newMode, settings);
+                  },
+                ),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.settings),
             onPressed: () async {
@@ -49,7 +84,9 @@ class _HomeViewState extends State<HomeView> {
                 Navigator.push(
                   context,
                   MaterialPageRoute(builder: (_) => SettingsScreen(settings: settings)),
-                );
+                ).then((_) {
+                  _settingsFuture.then((s) => setState(() => _currentViewMode = s.viewMode));
+                });
               }
             },
           ),
@@ -91,41 +128,8 @@ class _HomeViewState extends State<HomeView> {
                   },
                 ),
                 const SizedBox(height: 16),
-                // Динамический контент в зависимости от режима отображения
                 Expanded(
-                  child: ValueListenableBuilder<String>(
-                    valueListenable: ValueNotifier(settings.viewMode),
-                    builder: (context, mode, _) {
-                      switch (mode) {
-                        case 'chart_only':
-                          return ValueListenableBuilder<List<DataPoint>>(
-                            valueListenable: _service.dataPoints,
-                            builder: (context, dataPoints, _) => RealtimeChart(dataPoints: dataPoints),
-                          );
-                        case 'spectrum':
-                          return const Center(child: Text('Спектроанализатор (в разработке)'));
-                        default: // chart_list
-                          return Row(
-                            children: [
-                              Expanded(
-                                flex: 2,
-                                child: ValueListenableBuilder<List<DataPoint>>(
-                                  valueListenable: _service.dataPoints,
-                                  builder: (context, dataPoints, _) => RealtimeChart(dataPoints: dataPoints),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: ValueListenableBuilder<List<DataPoint>>(
-                                  valueListenable: _service.dataPoints,
-                                  builder: (context, dataPoints, _) => DataList(dataPoints: dataPoints),
-                                ),
-                              ),
-                            ],
-                          );
-                      }
-                    },
-                  ),
+                  child: _buildContentView(settings),
                 ),
               ],
             ),
@@ -134,4 +138,56 @@ class _HomeViewState extends State<HomeView> {
       ),
     );
   }
+
+  Widget _buildContentView(SettingsService settings) {
+    switch (_currentViewMode) {
+      case 'chart_only':
+        return ValueListenableBuilder<List<DataPoint>>(
+          valueListenable: _service.dataPoints,
+          builder: (context, dataPoints, _) => RealtimeChart(dataPoints: dataPoints),
+        );
+      case 'chart_fixed':
+        return ValueListenableBuilder<List<DataPoint>>(
+          valueListenable: _service.dataPoints,
+          builder: (context, dataPoints, _) => RealtimeChartFixed(
+            dataPoints: dataPoints,
+            windowSeconds: settings.windowSeconds,
+            minVoltage: -5,
+            maxVoltage: 5,
+          ),
+        );
+      case 'spectrum':
+        return ValueListenableBuilder<List<DataPoint>>(
+          valueListenable: _service.dataPoints,
+          builder: (context, dataPoints, _) {
+            final sampleRate = 500.0; // Подставьте вашу частоту дискретизации
+            return SpectrumChart(
+              dataPoints: dataPoints,
+              bufferSize: 256,
+              sampleRate: sampleRate,
+            );
+          },
+        );
+      default: // chart_list
+        return Row(
+          children: [
+            Expanded(
+              flex: 2,
+              child: ValueListenableBuilder<List<DataPoint>>(
+                valueListenable: _service.dataPoints,
+                builder: (context, dataPoints, _) => RealtimeChart(dataPoints: dataPoints),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: ValueListenableBuilder<List<DataPoint>>(
+                valueListenable: _service.dataPoints,
+                builder: (context, dataPoints, _) => DataList(dataPoints: dataPoints),
+              ),
+            ),
+          ],
+        );
+    }
+  }
 }
+

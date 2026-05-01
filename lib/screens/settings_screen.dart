@@ -114,7 +114,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           const SizedBox(height: 16),
 
-          // Режим отображения
+          // Режим отображения (добавлен chart_fixed)
           ListTile(
             title: const Text('Режим отображения'),
             subtitle: Text(_viewModeName(widget.settings.viewMode)),
@@ -122,7 +122,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               value: widget.settings.viewMode,
               items: const [
                 DropdownMenuItem(value: 'chart_list', child: Text('График + список')),
-                DropdownMenuItem(value: 'chart_only', child: Text('Только график')),
+                DropdownMenuItem(value: 'chart_only', child: Text('Только график (бегущий)')),
+                DropdownMenuItem(value: 'chart_fixed', child: Text('Только график (фикс. окно)')),
                 DropdownMenuItem(value: 'spectrum', child: Text('Спектр (FFT)')),
               ],
               onChanged: (val) {
@@ -132,6 +133,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 }
               },
             ),
+          ),
+          const SizedBox(height: 16),
+
+          // Ширина окна (для фиксированного режима)
+          ListTile(
+            title: const Text('Ширина окна осциллографа (секунд)'),
+            subtitle: Slider(
+              value: widget.settings.windowSeconds,
+              min: 0.5,
+              max: 10.0,
+              divisions: 19,
+              onChanged: (val) {
+                widget.settings.setWindowSeconds(val);
+                setState(() {});
+              },
+            ),
+            trailing: Text('${widget.settings.windowSeconds.toStringAsFixed(1)} с'),
           ),
           const SizedBox(height: 32),
 
@@ -152,9 +170,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _viewModeName(String mode) {
     switch (mode) {
       case 'chart_list': return 'График + список';
-      case 'chart_only': return 'Только график';
+      case 'chart_only': return 'Только график (бегущий)';
+      case 'chart_fixed': return 'Только график (фикс. окно)';
       case 'spectrum': return 'Спектр (FFT)';
       default: return 'Неизвестно';
     }
   }
 }
+

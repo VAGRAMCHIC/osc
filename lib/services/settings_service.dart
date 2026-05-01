@@ -8,6 +8,7 @@ class SettingsService {
   static const String _keyDownsample = 'downsample_enabled';
   static const String _keyDownsampleStep = 'downsample_step';
   static const String _keyViewMode = 'view_mode';
+  static const String _keyWindowSeconds = 'window_seconds';
 
   final SharedPreferences _prefs;
 
@@ -36,6 +37,9 @@ class SettingsService {
   int get downsampleStep => _prefs.getInt(_keyDownsampleStep) ?? 2;
   Future<void> setDownsampleStep(int step) => _prefs.setInt(_keyDownsampleStep, step);
 
-  String get viewMode => _prefs.getString(_keyViewMode) ?? 'chart_list'; // chart_list, chart_only, spectrum
+  String get viewMode => _prefs.getString(_keyViewMode) ?? 'chart_list'; // chart_list, chart_only, chart_fixed, spectrum
   Future<void> setViewMode(String mode) => _prefs.setString(_keyViewMode, mode);
+
+  double get windowSeconds => _prefs.getDouble(_keyWindowSeconds) ?? 2.0;
+  Future<void> setWindowSeconds(double seconds) => _prefs.setDouble(_keyWindowSeconds, seconds);
 }

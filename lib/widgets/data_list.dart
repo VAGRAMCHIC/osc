@@ -18,10 +18,22 @@ class DataList extends StatelessWidget {
             itemCount: dataPoints.length,
             itemBuilder: (context, index) {
               final point = dataPoints[index];
+              // Защита от некорректного timestamp
+              String timeString;
+              try {
+                final milliseconds = (point.timestamp * 1000).toInt();
+                if (milliseconds > 0 && milliseconds < 8640000000000000) {
+                  timeString = DateTime.fromMillisecondsSinceEpoch(milliseconds).toLocal().toString();
+                } else {
+                  timeString = 'Ошибка времени';
+                }
+              } catch (_) {
+                timeString = 'Ошибка времени';
+              }
               return ListTile(
                 dense: true,
                 title: Text('${point.voltage.toStringAsFixed(3)} В'),
-                subtitle: Text(DateTime.fromMillisecondsSinceEpoch((point.timestamp * 1000).toInt()).toLocal().toString()),
+                subtitle: Text(timeString),
                 trailing: Text('${point.voltage > 0 ? "+" : ""}${point.voltage.toStringAsFixed(2)}'),
               );
             },
@@ -31,3 +43,4 @@ class DataList extends StatelessWidget {
     );
   }
 }
+

@@ -36,12 +36,14 @@ class OscilloscopeService {
   final ValueNotifier<String> statusMessage = ValueNotifier('Не подключено');
   final ValueNotifier<double> lastVoltage = ValueNotifier(0.0);
 
-  // Буфер для чтения приветствия
+  // Буфер для приветствия (накапливаем до символа '\n')
   final List<int> _greetingBuffer = [];
 
   Future<void> init(SettingsService settings) async {
     _settings = settings;
-    _setParser(settings.dataFormat);
+    // Всегда начинаем с JSON – ESP32 по умолчанию отправляет JSON-приветствие
+    _setParser('json');
+    print('✅ Сервис инициализирован с парсером JSON');
   }
 
   void _setParser(String format) {
@@ -51,7 +53,7 @@ class OscilloscopeService {
       _currentParser?.reset();
       _currentParser?.setCallback(_onDataPoint);
       statusMessage.value = 'Режим: ${format.toUpperCase()}';
-      print('✅ Парсер установлен: $format');
+      print('🔄 Парсер сменён на $format');
     } else {
       print('❌ Неизвестный формат: $format');
     }
@@ -81,16 +83,10 @@ class OscilloscopeService {
       statusMessage.value = 'Подключено, ожидание приветствия...';
       print('🔌 Сокет подключен к $_lastHost:$_lastPort');
 
-      // Читаем первые данные, чтобы получить приветствие
       _socketSubscription = _socket!.listen(
         (Uint8List data) {
-          // Если парсер ещё не переключён на бинарный, пытаемся извлечь приветствие
-          if (_currentParser is JsonParser || _currentParser is CsvParser) {
-            _handleGreetingAndSwitch(data);
-          } else {
-            // Уже бинарный режим – передаём напрямую
-            _currentParser?.processChunk(data);
-          }
+          // Обработка приветствия и переключение парсера
+          _handleIncomingData(data);
         },
         onError: (error) {
           print('❌ Ошибка сокета: $error');
@@ -113,44 +109,57 @@ class OscilloscopeService {
     }
   }
 
-  /// Обрабатывает приветственное JSON и переключает парсер
-  void _handleGreetingAndSwitch(Uint8List chunk) {
-    // Добавляем новые байты в буфер
-    _greetingBuffer.addAll(chunk);
-    // Ищем символ новой строки
-    final index = _greetingBuffer.indexWhere((b) => b == 10); // 10 = '\n'
-    if (index != -1) {
-      // Извлекаем строку приветствия
-      final greetingBytes = _greetingBuffer.sublist(0, index);
-      final greeting = utf8.decode(greetingBytes);
-      print('📨 Приветствие: $greeting');
-      try {
-        final json = jsonDecode(greeting);
-        final format = json['format'];
-        if (format != null && _parsers.containsKey(format)) {
-          print('🔄 Переключение парсера на: $format');
-          _setParser(format);
-          // Остаток данных после приветствия передаём новому парсеру
-          if (index + 1 < _greetingBuffer.length) {
-            final remaining = _greetingBuffer.sublist(index + 1);
-            if (remaining.isNotEmpty) {
-              _currentParser?.processChunk(Uint8List.fromList(remaining));
+  void _handleIncomingData(Uint8List chunk) {
+    // Если приветствие ещё не обработано, накапливаем байты до '\n'
+    if (!_isGreetingHandled) {
+      _greetingBuffer.addAll(chunk);
+      final index = _greetingBuffer.indexWhere((b) => b == 10); // '\n'
+      if (index != -1) {
+        final greetingBytes = _greetingBuffer.sublist(0, index);
+        final greeting = utf8.decode(greetingBytes);
+        print('📨 Приветствие: $greeting');
+        try {
+          final json = jsonDecode(greeting);
+          final format = json['format'];
+          if (format != null && _parsers.containsKey(format)) {
+            _setParser(format);
+            _isGreetingHandled = true;
+            // Остаток после \n передаём парсеру
+            if (index + 1 < _greetingBuffer.length) {
+              final remaining = _greetingBuffer.sublist(index + 1);
+              if (remaining.isNotEmpty) {
+                _currentParser?.processChunk(Uint8List.fromList(remaining));
+              }
             }
+            _greetingBuffer.clear();
+          } else {
+            print('❌ Неизвестный формат в приветствии: $format');
+            // Если формат не распознан, пытаемся работать как с JSON
+            _setParser('json');
+            _isGreetingHandled = true;
+            if (index + 1 < _greetingBuffer.length) {
+              final remaining = _greetingBuffer.sublist(index + 1);
+              if (remaining.isNotEmpty) {
+                _currentParser?.processChunk(Uint8List.fromList(remaining));
+              }
+            }
+            _greetingBuffer.clear();
           }
-          _greetingBuffer.clear();
-        } else {
-          print('❌ Неизвестный формат в приветствии: $format');
+        } catch (e) {
+          print('❌ Ошибка парсинга приветствия: $e');
+          // Если не JSON, пробуем передать данные текущему парсеру
+          _currentParser?.processChunk(chunk);
         }
-      } catch (e) {
-        print('❌ Ошибка парсинга приветствия: $e');
-        // Если не JSON, возможно, это уже данные? Пробуем передать текущему парсеру
-        _currentParser?.processChunk(chunk);
+      } else {
+        print('⏳ Накоплено ${_greetingBuffer.length} байт, ждём \\n...');
       }
     } else {
-      // Нет полной строки – продолжаем накапливать
-      print('⏳ Накоплено ${_greetingBuffer.length} байт приветствия, ждём \\n...');
+      // Приветствие уже обработано – передаём данные напрямую
+      _currentParser?.processChunk(chunk);
     }
   }
+
+  bool _isGreetingHandled = false; // флаг, что приветствие получено
 
   void _addDataPoint(DataPoint point) {
     final maxPoints = _settings?.maxPoints ?? 200;
@@ -201,6 +210,7 @@ class OscilloscopeService {
     _socketSubscription?.cancel();
     _socket?.close();
     _socket = null;
+    _isGreetingHandled = false;
     if (isConnected.value) {
       isConnected.value = false;
       statusMessage.value = 'Отключено';
@@ -222,6 +232,7 @@ class OscilloscopeService {
   void switchFormat(String format) {
     if (_parsers.containsKey(format)) {
       _setParser(format);
+      _isGreetingHandled = true; // принудительно считаем, что приветствие обработано
     }
   }
 }

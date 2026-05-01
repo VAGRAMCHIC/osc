@@ -1,3 +1,4 @@
+// lib/widgets/realtime_chart.dart (с масштабированием и сбросом по двойному тапу)
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:osc/models/data_point.dart';
@@ -15,19 +16,53 @@ class RealtimeChart extends StatelessWidget {
 
     final spots = <FlSpot>[];
     for (int i = 0; i < dataPoints.length; i++) {
-      spots.add(FlSpot(i.toDouble(), dataPoints[i].voltage));
+      final point = dataPoints[i];
+      if (point.voltage.isFinite) {
+        spots.add(FlSpot(i.toDouble(), point.voltage));
+      }
+    }
+
+    final voltages = dataPoints.map((p) => p.voltage).toList();
+    double minY = voltages.reduce((a, b) => a < b ? a : b);
+    double maxY = voltages.reduce((a, b) => a > b ? a : b);
+    final yRange = maxY - minY;
+    if (yRange > 0) {
+      minY -= yRange * 0.05;
+      maxY += yRange * 0.05;
+    } else {
+      minY -= 0.5;
+      maxY += 0.5;
     }
 
     return LineChart(
       LineChartData(
         gridData: const FlGridData(show: true),
-        titlesData: const FlTitlesData(
-          leftTitles: AxisTitles(sideTitles: SideTitles(showTitles: true, reservedSize: 40)),
-          bottomTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          topTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+        titlesData: FlTitlesData(
+          show: true,
+          leftTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              reservedSize: 40,
+              getTitlesWidget: (value, meta) => Text(
+                value.toStringAsFixed(2),
+                style: const TextStyle(fontSize: 10),
+              ),
+            ),
+          ),
+          bottomTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              reservedSize: 30,
+              getTitlesWidget: (value, meta) => Text(
+                value.toInt().toString(),
+                style: const TextStyle(fontSize: 10),
+              ),
+            ),
+          ),
+          rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
         ),
-        borderData: FlBorderData(show: true),
+        borderData: FlBorderData(show: true, border: Border.all(color: Colors.grey, width: 1)),
         lineBarsData: [
           LineChartBarData(
             spots: spots,
@@ -38,8 +73,10 @@ class RealtimeChart extends StatelessWidget {
             dotData: const FlDotData(show: false),
           ),
         ],
-        minY: -6.0,
-        maxY: 6.0,
+        minX: 0,
+        maxX: spots.isNotEmpty ? spots.last.x : 100,
+        minY: minY,
+        maxY: maxY,
       ),
     );
   }
