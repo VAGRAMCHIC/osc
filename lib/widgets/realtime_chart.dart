@@ -1,4 +1,4 @@
-// lib/widgets/realtime_chart.dart (с масштабированием и сбросом по двойному тапу)
+// widgets/realtime_chart.dart
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:osc/models/data_point.dart';
@@ -66,7 +66,7 @@ class RealtimeChart extends StatelessWidget {
         lineBarsData: [
           LineChartBarData(
             spots: spots,
-            isCurved: true,
+            isCurved: false,           // <- отключаем сглаживание (ломаная линия)
             color: Colors.lightGreenAccent,
             barWidth: 2,
             belowBarData: BarAreaData(show: true, color: Colors.lightGreen.withOpacity(0.2)),
@@ -78,6 +78,7 @@ class RealtimeChart extends StatelessWidget {
         minY: minY,
         maxY: maxY,
       ),
+      duration: Duration.zero,         // <- отключаем анимацию (мгновенная отрисовка)
     );
   }
 }

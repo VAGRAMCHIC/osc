@@ -1,3 +1,4 @@
+// widgets/realtime_chart_fixed.dart
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:osc/models/data_point.dart';
@@ -73,6 +74,7 @@ class RealtimeChartFixed extends StatelessWidget {
           minY: minVoltage,
           maxY: maxVoltage,
         ),
+        duration: Duration.zero,
       );
     }
 
@@ -110,6 +112,7 @@ class RealtimeChartFixed extends StatelessWidget {
         minY: minVoltage,
         maxY: maxVoltage,
       ),
+      duration: Duration.zero,
     );
   }
 }
